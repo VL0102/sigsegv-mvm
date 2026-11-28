@@ -1,0 +1,83 @@
+name: Build animhelpers (temp)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout animhelpers
+        uses: actions/checkout@v4
+        with:
+          repository: VL0102/animhelpers
+          ref: master
+          path: animhelpers
+
+      - name: Patch TF2 CFrameSnapshot layout
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('animhelpers/extension.cpp')
+          s = p.read_text()
+          old = "class CFrameSnapshot\n{\npublic:\n\tCInterlockedInt\t\t\tm_ListIndex;"
+          new = "class CFrameSnapshot\n{\npublic:\n#if SOURCE_ENGINE != SE_TF2\n\tCInterlockedInt\t\t\tm_ListIndex;"
+          if old not in s:
+              raise SystemExit('CFrameSnapshot anchor not found')
+          s = s.replace(old, new, 1)
+          old2 = "\tCInterlockedInt\t\t\tm_ListIndex;\t// Index info CFrameSnapshotManager::m_FrameSnapshots.\n"
+          new2 = "\tCInterlockedInt\t\t\tm_ListIndex;\t// Index info CFrameSnapshotManager::m_FrameSnapshots.\n#endif\n"
+          if old2 not in s:
+              raise SystemExit('m_ListIndex line not found')
+          s = s.replace(old2, new2, 1)
+          p.write_text(s)
+          print('patched', p)
+          PY
+
+      - name: Checkout HL2SDK (TF2)
+        uses: actions/checkout@v4
+        with:
+          repository: arthurdead/hl2sdk
+          ref: tf2-navmesh
+          path: hl2sdk-tf2
+
+      - name: Checkout SourceMod (1.11-dev)
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/sourcemod
+          ref: 1.11-dev
+          path: sourcemod
+          submodules: recursive
+
+      - name: Checkout Metamod:Source
+        uses: actions/checkout@v4
+        with:
+          repository: alliedmodders/metamod-source
+          ref: 1.11-dev
+          path: metamod-source
+
+      - name: Install dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-multilib g++-multilib python3 python3-pip
+          python3 -m pip install --upgrade pip
+          python3 -m pip install "git+https://github.com/alliedmodders/ambuild.git"
+
+      - name: Configure
+        working-directory: animhelpers
+        run: |
+          mkdir -p build
+          cd build
+          python3 ../configure.py --enable-optimize --sdks=tf2 --hl2sdk-root="$GITHUB_WORKSPACE" --sm-path="$GITHUB_WORKSPACE/sourcemod" --mms-path="$GITHUB_WORKSPACE/metamod-source"
+
+      - name: Build
+        working-directory: animhelpers/build
+        run: ambuild
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: animhelpers-linux-fixed
+          path: animhelpers/build/package
+          if-no-files-found: error
