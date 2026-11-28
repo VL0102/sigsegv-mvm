@@ -536,6 +536,11 @@ namespace Mod::Etc::SendProp_Override_Extension
     DETOUR_DECL_STATIC(void, SV_ComputeClientPacks, int clientCount, CGameClient **clients, void *snapshot)
 	{
 		for (auto &plCallback : callbacks) {
+            // Clear the previous frame's per-client bits up front. They must remain
+            // set until WriteDeltaEntities/SendTable_WritePropList apply them.
+            if (plCallback.isPerClient) {
+                plCallback.valueSetClients.reset();
+            }
             plCallback.valueSet = false;
             variant_t value;
             ReadProp(plCallback.entity, plCallback.propCacheEntry, value, plCallback.arrayIndex, -1);
@@ -552,20 +557,18 @@ namespace Mod::Etc::SendProp_Override_Extension
                     auto client = clients[i];
                     auto num = client->m_nEntityIndex;
 
-                    if (CallPluginFunction(plCallback, value, num)) {
+                    // Use a fresh copy per client so one client's changed value
+                    // cannot leak into the next client's callback.
+                    variant_t clientValue = value;
+                    if (CallPluginFunction(plCallback, clientValue, num)) {
                         plCallback.valueSetClients.set(num);
+                        plCallback.valueApplyClients[num] = clientValue;
                     }
-                    plCallback.valueApplyClients[num] = value;
                 }
             }
         }
 		DETOUR_STATIC_CALL(clientCount, clients, snapshot);
 		for (auto &plCallback : callbacks) {
-            if (plCallback.isPerClient) {
-                if (plCallback.valueSet) {
-                    plCallback.valueSetClients.reset();
-                }
-            }
             if (plCallback.valueSet && !plCallback.isPerClient) {
                 WriteProp(plCallback.entity, plCallback.propCacheEntry, plCallback.valuePre, plCallback.arrayIndex, -1);
                 plCallback.entity->NetworkStateChanged();
