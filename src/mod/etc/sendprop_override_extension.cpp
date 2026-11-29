@@ -273,7 +273,7 @@ namespace Mod::Etc::SendProp_Override_Extension
         }
 
         for (int i = 0; i < precalc->m_Props.Count(); i++) {
-            const SendProp *candidate = precalc->m_Props[i];
+            SendProp *candidate = precalc->m_Props[i];
             if (candidate == prop) {
                 precalcIndex = i;
                 break;
