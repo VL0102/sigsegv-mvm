@@ -273,16 +273,7 @@ namespace Mod::Etc::SendProp_Override_Extension
         }
 
         for (int i = 0; i < precalc->m_Props.Count(); i++) {
-            SendProp *candidate = precalc->m_Props[i];
-            if (candidate == prop) {
-                precalcIndex = i;
-                break;
-            }
-            // Props inherited through several baseclasses are not the same
-            // object in the flat table and in the precalc list, so pointer
-            // identity is not enough. Fall back to the name.
-            if (candidate != nullptr && candidate->GetName() != nullptr
-                && strcmp(candidate->GetName(), name.c_str()) == 0) {
+            if (precalc->m_Props[i] == prop) {
                 precalcIndex = i;
                 break;
             }
